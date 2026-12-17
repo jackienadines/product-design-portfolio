@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useReducedMotion } from 'motion/react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
-import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import { ScrollToPlugin } from 'gsap/ScrollToPlugin'
 import {
   HOME,
@@ -25,7 +24,7 @@ import {
 import { heroSize, homeScroll, useHeroSize, useViewport } from '../viewport'
 import SplitFlap from './SplitFlap'
 
-gsap.registerPlugin(useGSAP, DrawSVGPlugin, ScrollToPlugin)
+gsap.registerPlugin(useGSAP, ScrollToPlugin)
 
 // Label crossfade timing, as fractions of the morph, and how far labels drift.
 const LABELS_OUT_BY = 0.55
@@ -46,8 +45,13 @@ function smoothstep(from: number, to: number, t: number) {
   return x * x * (3 - 2 * x)
 }
 
-// The line draws itself only on the first visit.
+// The first visit opens on the hero alone. After a short pause the line
+// slides up into place from the bottom of the screen, and "Hop on" turns over
+// as it arrives. Later visits skip straight to the finished page.
 let introPlayed = false
+const INTRO_PAUSE = 0.4
+const INTRO_SLIDE = 0.9
+const HOP_ON_AT = INTRO_PAUSE + INTRO_SLIDE * 0.6
 
 // Where a ride starts and ends, counted in stops (see stations.ts). `from` is
 // the station it left, if it left from one: on the homepage the train can be
@@ -127,27 +131,21 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
     (layout.column.width - 120) / (stations.length - 1) >= STRIP_LABEL_ROOM
   const cardWidth = Math.min(CARD_WIDTH, viewport.width - SIDE_PADDING * 2)
 
+  const [playIntro] = useState(() => !introPlayed)
   const { contextSafe } = useGSAP(
     () => {
-      if (introPlayed || reduceMotion) return
+      // Decided once, when the map first renders, so React running this
+      // twice in development still plays it.
+      if (!playIntro || reduceMotion) return
       introPlayed = true
-      gsap.from('.track', { drawSVG: 0, duration: 1.4, ease: 'power2.inOut', clearProps: 'all' })
-      // Pops the group around each station's dots, never the dots themselves:
-      // GSAP leaves its own transform origin on what it animates, which would
-      // throw off the hover scale on the dots.
-      gsap.from('.station-pop', {
-        scale: 0,
-        transformOrigin: '50% 50%',
-        stagger: 0.2,
-        delay: 0.8,
-        ease: 'back.out(2.5)',
+      // Opening straight onto a case study, there's no hero to wait on.
+      if (docked) return
+      gsap.from('.map-intro', {
+        y: mapHeight,
+        duration: INTRO_SLIDE,
+        delay: INTRO_PAUSE,
+        ease: 'power3.out',
         clearProps: 'transform',
-      })
-      gsap.from('.station-label--map', {
-        opacity: 0,
-        stagger: 0.2,
-        delay: 1,
-        clearProps: 'opacity',
       })
     },
     { scope: root },
@@ -264,47 +262,47 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
         viewBox={`${camera.x} ${camera.y} ${viewport.width} ${frameHeight}`}
         aria-label="Transit map"
       >
-        <path
-          className="track"
-          d={pathFor(points)}
-          style={{ strokeWidth: lineWidth }}
-        />
+        <g className="map-intro">
+          <path
+            className="track"
+            d={pathFor(points)}
+            style={{ strokeWidth: lineWidth }}
+          />
 
-        {stations.map((station) => {
-          const p = stopPoint(points, station.stop)
-          const here = station.stop === trainAt
-          const current = docked && here
-          // A station that would go nowhere gets no hover and is marked
-          // disabled for screen readers: on the strip, the stop you're at; on
-          // the map, the end of the line once the train is there.
-          const last = stopNumber(station.stop) === stations.length - 1
-          const disabled = docked ? here : last && atStop(stations.length - 1)
-          const go = () =>
-            docked ? startRide(station.stop) : scrollToStation(station.stop)
-          return (
-            <g
-              key={station.stop}
-              className="station"
-              role={docked ? 'link' : 'button'}
-              tabIndex={0}
-              aria-label={station.label}
-              aria-current={current ? 'page' : undefined}
-              aria-disabled={disabled || undefined}
-              onClick={go}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  go()
-                }
-              }}
-            >
-              <circle
-                className="station-hit"
-                cx={p.x}
-                cy={p.y}
-                r={size(36, 20)}
-              />
-              <g className="station-pop">
+          {stations.map((station) => {
+            const p = stopPoint(points, station.stop)
+            const here = station.stop === trainAt
+            const current = docked && here
+            // A station that would go nowhere gets no hover and is marked
+            // disabled for screen readers: on the strip, the stop you're at; on
+            // the map, the end of the line once the train is there.
+            const last = stopNumber(station.stop) === stations.length - 1
+            const disabled = docked ? here : last && atStop(stations.length - 1)
+            const go = () =>
+              docked ? startRide(station.stop) : scrollToStation(station.stop)
+            return (
+              <g
+                key={station.stop}
+                className="station"
+                role={docked ? 'link' : 'button'}
+                tabIndex={0}
+                aria-label={station.label}
+                aria-current={current ? 'page' : undefined}
+                aria-disabled={disabled || undefined}
+                onClick={go}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    go()
+                  }
+                }}
+              >
+                <circle
+                  className="station-hit"
+                  cx={p.x}
+                  cy={p.y}
+                  r={size(36, 20)}
+                />
                 <circle
                   className="station-dot"
                   cx={p.x}
@@ -320,42 +318,42 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
                   style={{ fill: station.color }}
                   opacity={occupancy(station.stop) * morph}
                 />
+                {/* Labels sit above the dots on the map and below them on the
+                    strip. Rather than travel through the line, the map label
+                    drifts up and fades out, then the strip label rises in. */}
+                <text
+                  className="station-label station-label--map"
+                  aria-hidden
+                  x={p.x}
+                  y={p.y - size(34, 20) - LABEL_DRIFT * mapLabelOut}
+                  fontSize={size(22, 13)}
+                  // Home needs no label on the map: the hero above it is Home.
+                  opacity={station.stop === HOME ? 0 : 1 - mapLabelOut}
+                >
+                  {station.label}
+                </text>
+                <text
+                  className="station-label station-label--strip"
+                  aria-hidden
+                  x={p.x}
+                  y={p.y + size(34, 26) + LABEL_DRIFT * (1 - stripLabelIn)}
+                  fontSize={size(22, 13)}
+                  opacity={stripLabelsFit || here ? stripLabelIn : 0}
+                >
+                  {station.label}
+                </text>
               </g>
-              {/* Labels sit above the dots on the map and below them on the
-                  strip. Rather than travel through the line, the map label
-                  drifts up and fades out, then the strip label rises in. */}
-              <text
-                className="station-label station-label--map"
-                aria-hidden
-                x={p.x}
-                y={p.y - size(34, 20) - LABEL_DRIFT * mapLabelOut}
-                fontSize={size(22, 13)}
-                // Home needs no label on the map: the hero above it is Home.
-                opacity={station.stop === HOME ? 0 : 1 - mapLabelOut}
-              >
-                {station.label}
-              </text>
-              <text
-                className="station-label station-label--strip"
-                aria-hidden
-                x={p.x}
-                y={p.y + size(34, 26) + LABEL_DRIFT * (1 - stripLabelIn)}
-                fontSize={size(22, 13)}
-                opacity={stripLabelsFit || here ? stripLabelIn : 0}
-              >
-                {station.label}
-              </text>
-            </g>
-          )
-        })}
+            )
+          })}
 
-        <circle
-          className="train"
-          cx={train.x}
-          cy={train.y}
-          r={size(11, 6)}
-          style={{ strokeWidth: size(3, 1.5) }}
-        />
+          <circle
+            className="train"
+            cx={train.x}
+            cy={train.y}
+            r={size(11, 6)}
+            style={{ strokeWidth: size(3, 1.5) }}
+          />
+        </g>
       </svg>
 
       {/* The hero sits above the line and scrolls away as the train sets off.
@@ -382,7 +380,13 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
               with information.
             </p>
             <p className="hero-hop">
-              <SplitFlap lines={HOP_ON} label="Hop on" />
+              {/* On the first visit it waits for the line; afterwards it
+                  turns over as soon as the hero appears. */}
+              <SplitFlap
+                lines={HOP_ON}
+                label="Hop on"
+                delay={introPlayed ? 0 : HOP_ON_AT}
+              />
             </p>
           </div>
         </div>
