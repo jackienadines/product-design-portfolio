@@ -75,6 +75,8 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
   const view = viewAt(morph, stripWidth)
   // Sizes in map units (t = 0) and on-screen pixels in the strip (t = 1).
   const size = (onMap: number, onStrip: number) => lerp(onMap, onStrip, morph)
+  // One stroke weight for the track and the station outlines.
+  const lineWidth = size(5, 2)
 
   // Label crossfade: the map labels leave over the first half of the morph and
   // the strip labels arrive over the second, overlapping a little in the
@@ -87,7 +89,10 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
       if (introPlayed || reduceMotion) return
       introPlayed = true
       gsap.from('.track', { drawSVG: 0, duration: 1.4, ease: 'power2.inOut', clearProps: 'all' })
-      gsap.from('.station-dot:not(.station-dot-fill)', {
+      // Pops the group around each station's dots, never the dots themselves:
+      // GSAP leaves its own transform origin on what it animates, which would
+      // throw off the hover scale on the dots.
+      gsap.from('.station-pop', {
         scale: 0,
         transformOrigin: '50% 50%',
         stagger: 0.2,
@@ -195,12 +200,15 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
         <path
           className="track"
           d={pathFor(points)}
-          style={{ strokeWidth: size(10, 4) }}
+          style={{ strokeWidth: lineWidth }}
         />
 
         {stations.map((station) => {
           const p = stopPoint(points, station.stop)
-          const current = docked && station.stop === trainAt
+          // The stop the train is at can't be ridden to: it gets no hover and
+          // is marked disabled for screen readers.
+          const here = station.stop === trainAt
+          const current = docked && here
           const go = () => startRide(station.stop)
           return (
             <g
@@ -210,6 +218,7 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
               tabIndex={0}
               aria-label={station.label}
               aria-current={current ? 'page' : undefined}
+              aria-disabled={here || undefined}
               onClick={go}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -224,21 +233,23 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
                 cy={p.y}
                 r={size(36, 20)}
               />
-              <circle
-                className="station-dot"
-                cx={p.x}
-                cy={p.y}
-                r={size(16, 6)}
-                style={{ stroke: station.color, strokeWidth: size(7, 3) }}
-              />
-              <circle
-                className="station-dot station-dot-fill"
-                cx={p.x}
-                cy={p.y}
-                r={size(16, 6)}
-                style={{ fill: station.color }}
-                opacity={occupancy(station.stop) * morph}
-              />
+              <g className="station-pop">
+                <circle
+                  className="station-dot"
+                  cx={p.x}
+                  cy={p.y}
+                  r={size(16, 6)}
+                  style={{ stroke: station.color, strokeWidth: lineWidth }}
+                />
+                <circle
+                  className="station-dot station-dot-fill"
+                  cx={p.x}
+                  cy={p.y}
+                  r={size(16, 6)}
+                  style={{ fill: station.color }}
+                  opacity={occupancy(station.stop) * morph}
+                />
+              </g>
               {/* Labels sit above the dots on the map and below them on the
                   strip. Rather than travel through the line, the map label
                   drifts up and fades out, then the strip label rises in. */}
@@ -270,8 +281,8 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
           className="train"
           cx={train.x}
           cy={train.y}
-          r={size(9, 5)}
-          style={{ strokeWidth: size(3, 2) }}
+          r={size(11, 6)}
+          style={{ strokeWidth: size(3, 1.5) }}
         />
       </svg>
     </header>
