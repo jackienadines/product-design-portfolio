@@ -66,29 +66,10 @@ h1, h2, p { margin: 0; }
   line-height: 1.1;
 }
 
-/* "I'm also" block, as on jackiestrawbridge.com: the handwritten image over
-   a row of asides split by slashes. */
-.hero-also {
-  margin-top: 1.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.hero-also img { width: 107px; height: auto; }
-.hero-also ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 14px;
-  line-height: 1.2;
-  color: #757575;
-}
-.hero-also li + li::before {
-  content: '/';
-  margin-right: 8px;
+.hero-hop {
+  margin-top: 3rem;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .stop-card { position: absolute; } /* TransitMap sets its width and place */
