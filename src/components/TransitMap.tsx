@@ -1,27 +1,28 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { useReducedMotion } from 'motion/react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import {
   HOME,
+  SIDE_PADDING,
   STRIP_HEIGHT,
+  caseStudies,
+  clamp,
+  distanceAtStop,
   lerp,
+  mapLayout,
   pathFor,
   pointAtDistance,
   pointsAt,
   stations,
-  stopDistance,
+  stopAtDistance,
+  stopNumber,
   stopPoint,
-  viewAt,
 } from '../stations'
+import { homeScroll, useViewport } from '../viewport'
 
 gsap.registerPlugin(useGSAP, DrawSVGPlugin)
-
-const MAX_WIDTH = 1100
-const SIDE_PADDING = 24
-const availableWidth = () =>
-  Math.min(MAX_WIDTH, window.innerWidth - SIDE_PADDING * 2)
 
 // Label crossfade timing, as fractions of the morph, and how far labels drift.
 const LABELS_OUT_BY = 0.55
@@ -30,17 +31,23 @@ const LABEL_DRIFT = 8
 // A station fills in over the last 40% of the ride into it (and empties over
 // the first 40% of the ride away).
 const FILL_FROM = 0.6
+// Below this much room per stop, the strip labels only the stop you're at.
+const STRIP_LABEL_ROOM = 120
+const CARD_WIDTH = 360
 
 /** 0 at `from`, 1 at `to`, eased in between. */
 function smoothstep(from: number, to: number, t: number) {
-  const x = Math.min(1, Math.max(0, (t - from) / (to - from)))
+  const x = clamp((t - from) / (to - from), 0, 1)
   return x * x * (3 - 2 * x)
 }
 
 // The line draws itself only on the first visit.
 let introPlayed = false
 
-type Ride = { from: string; to: string; progress: number }
+// Where a ride starts and ends, counted in stops (see stations.ts). `from` is
+// the station it left, if it left from one: on the homepage the train can be
+// anywhere along the line.
+type Ride = { fromStop: number; toStop: number; from?: string; to: string; progress: number }
 
 type Props = {
   /** The stop the train is at. */
@@ -53,27 +60,18 @@ type Props = {
 export default function TransitMap({ trainAt, docked, onArrive }: Props) {
   const root = useRef<SVGSVGElement>(null)
   const reduceMotion = useReducedMotion()
+  const viewport = useViewport()
+  const layout = mapLayout(viewport.width, viewport.height)
+  const scrollY = useSyncExternalStore(homeScroll.subscribe, homeScroll.get)
 
   // 0 = full map, 1 = docked strip. Tweened by GSAP, rendered by React.
   const [morph, setMorph] = useState(docked ? 1 : 0)
   const morphState = useRef({ t: morph })
-  // The ride in progress: where from, where to, and how far along (0 to 1).
-  // Null when the train is waiting at a stop. Progress is kept as a fraction,
-  // not a distance, so the train stays on the track while the line morphs
-  // underneath it.
+  // The ride in progress, or null when the train isn't being ridden somewhere.
   const [ride, setRide] = useState<Ride | null>(null)
 
-  // The strip's width in pixels, kept up to date as the window resizes.
-  const [stripWidth, setStripWidth] = useState(availableWidth)
-  useEffect(() => {
-    const onResize = () => setStripWidth(availableWidth())
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
-  const points = pointsAt(morph, stripWidth)
-  const view = viewAt(morph, stripWidth)
-  // Sizes in map units (t = 0) and on-screen pixels in the strip (t = 1).
+  const points = pointsAt(morph, layout)
+  // Sizes on the map (t = 0) and on the strip (t = 1).
   const size = (onMap: number, onStrip: number) => lerp(onMap, onStrip, morph)
   // One stroke weight for the track and the station outlines.
   const lineWidth = size(5, 2)
@@ -83,6 +81,30 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
   // middle. Neither travels through the line.
   const mapLabelOut = smoothstep(0, LABELS_OUT_BY, morph)
   const stripLabelIn = smoothstep(LABELS_IN_FROM, 1, morph)
+
+  // ---------- Scrolling the homepage ----------
+  // Scrolling rides the train along the line, a pixel of track per pixel of
+  // scroll, and the map moves to keep the train where Home was on screen: it
+  // scrolls up while the line drops, then sideways along the track.
+  const ridden = clamp(scrollY, 0, layout.length)
+  const scrolledStop = stopAtDistance(layout.points, ridden)
+  const scrolledTrain = pointAtDistance(layout.points, ridden)
+  const mapCamera = {
+    x: clamp(scrolledTrain.x - layout.rider.x, 0, layout.maxCamera.x),
+    y: clamp(scrolledTrain.y - layout.rider.y, 0, layout.maxCamera.y),
+  }
+  // Past the end of the line the page scrolls on, and the map goes up with it.
+  const pastEnd = Math.max(0, scrollY - layout.length) * (1 - morph)
+  // Docked, the camera rests at the top left: the strip is already laid out
+  // in the content column.
+  const camera = {
+    x: lerp(mapCamera.x, 0, morph),
+    y: lerp(mapCamera.y, 0, morph),
+  }
+  const frameHeight = lerp(viewport.height, STRIP_HEIGHT, morph)
+  const stripLabelsFit =
+    (layout.column.width - 120) / (stations.length - 1) >= STRIP_LABEL_ROOM
+  const cardWidth = Math.min(CARD_WIDTH, viewport.width - SIDE_PADDING * 2)
 
   const { contextSafe } = useGSAP(
     () => {
@@ -124,12 +146,24 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
     { dependencies: [docked, reduceMotion] },
   )
 
+  // Where the train is, in stops: riding, waiting at a case study, or wherever
+  // the homepage has been scrolled to.
+  const trainStop = ride
+    ? lerp(ride.fromStop, ride.toStop, ride.progress)
+    : docked
+      ? stopNumber(trainAt)
+      : scrolledStop
+
   const startRide = contextSafe((stop: string) => {
     if (ride !== null || stop === trainAt) return
-    const from = trainAt
-    const fromD = stopDistance(points, from)
-    const toD = stopDistance(points, stop)
-    const total = stopDistance(points, stations[stations.length - 1].stop)
+    const fromStop = trainStop
+    const toStop = stopNumber(stop)
+    const from = Number.isInteger(fromStop) ? stations[fromStop].stop : undefined
+    const fromD = distanceAtStop(points, fromStop)
+    const toD = distanceAtStop(points, toStop)
+    const total = distanceAtStop(points, stations.length - 1)
+    // Back at Home, the homepage opens at the top.
+    if (stop === HOME) homeScroll.set(0)
 
     // A ride that gets on or off at the map arrives 10% of the way: the page changes
     // then, so the map starts docking (or undocking) while the train is still
@@ -144,14 +178,15 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
     }
 
     const state = { progress: 0 }
-    setRide({ from, to: stop, progress: 0 })
+    const update = () => setRide({ fromStop, toStop, from, to: stop, progress: state.progress })
+    update()
     gsap.to(state, {
       progress: 1,
       // Longer rides take longer, but never drag.
       duration: reduceMotion ? 0 : 0.5 + (Math.abs(toD - fromD) / total) * 1.2,
       ease: 'power2.inOut',
       onUpdate: () => {
-        setRide({ from, to: stop, progress: state.progress })
+        update()
         if (state.progress >= arriveAt) arrive()
       },
       onComplete: () => {
@@ -171,30 +206,21 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
     return 0
   }
 
-  const train = ride
-    ? pointAtDistance(
-        points,
-        lerp(
-          stopDistance(points, ride.from),
-          stopDistance(points, ride.to),
-          ride.progress,
-        ),
-      )
-    : stopPoint(points, trainAt)
+  const train = pointAtDistance(points, distanceAtStop(points, trainStop))
 
   return (
     <header
       className="map-frame"
       style={{
-        height: `calc(${(1 - morph) * 100}vh + ${morph * STRIP_HEIGHT}px)`,
+        height: frameHeight,
+        transform: pastEnd ? `translateY(${-pastEnd}px)` : undefined,
         borderBottomColor: `rgb(22 20 26 / ${morph * 0.12})`,
       }}
     >
       <svg
         ref={root}
         className="transit-map"
-        viewBox={`0 0 ${view.width} ${view.height}`}
-        style={{ aspectRatio: `${view.width} / ${view.height}` }}
+        viewBox={`${camera.x} ${camera.y} ${viewport.width} ${frameHeight}`}
         aria-label="Transit map"
       >
         <path
@@ -259,7 +285,8 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
                 x={p.x}
                 y={p.y - size(34, 20) - LABEL_DRIFT * mapLabelOut}
                 fontSize={size(22, 13)}
-                opacity={1 - mapLabelOut}
+                // Home needs no label on the map: the hero above it is Home.
+                opacity={station.stop === HOME ? 0 : 1 - mapLabelOut}
               >
                 {station.label}
               </text>
@@ -269,7 +296,7 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
                 x={p.x}
                 y={p.y + size(34, 26) + LABEL_DRIFT * (1 - stripLabelIn)}
                 fontSize={size(22, 13)}
-                opacity={stripLabelIn}
+                opacity={stripLabelsFit || here ? stripLabelIn : 0}
               >
                 {station.label}
               </text>
@@ -285,6 +312,75 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
           style={{ strokeWidth: size(3, 1.5) }}
         />
       </svg>
+
+      {/* The hero sits above the line and scrolls away as the train sets off.
+          Gone entirely once docked, so its heading never competes with the
+          case study's. */}
+      {morph < 1 && (
+        <div
+          className="hero-intro"
+          style={{
+            left: layout.column.left,
+            width: layout.column.width,
+            height: layout.heroHeight,
+            transform: `translateY(${-mapCamera.y}px)`,
+            opacity: 1 - mapLabelOut,
+          }}
+        >
+          <h1 className="hero-greeting">
+            I'm Jackie, a Berlin-based product designer.
+          </h1>
+          <p className="hero-tagline">
+            I create tools that connect people with information.
+          </p>
+        </div>
+      )}
+
+      {/* Each stop's card shows under the track as the train comes in, and
+          goes again as it pulls away. */}
+      {morph < 1 &&
+        caseStudies.map((study) => {
+          const onMap = stopPoint(layout.points, study.slug)
+          const near =
+            1 -
+            smoothstep(
+              layout.gap * 0.2,
+              layout.gap * 0.5,
+              Math.abs(scrolledTrain.x - onMap.x),
+            )
+          const opacity = near * (1 - mapLabelOut)
+          const p = stopPoint(points, study.slug)
+          return (
+            <article
+              key={study.slug}
+              className="stop-card"
+              style={
+                {
+                  '--line-color': study.color,
+                  // Starts under the dot, but stays on screen.
+                  left: clamp(
+                    p.x - camera.x - 16,
+                    SIDE_PADDING,
+                    viewport.width - cardWidth - SIDE_PADDING,
+                  ),
+                  width: cardWidth,
+                  top: p.y - camera.y + 48,
+                  opacity,
+                  transform: `translateY(${(1 - near) * 12}px)`,
+                  // Out of the way of clicks and the tab order while hidden.
+                  visibility: opacity < 0.02 ? 'hidden' : undefined,
+                } as React.CSSProperties
+              }
+            >
+              <p className="stop-card-station">{study.station}</p>
+              <h2>{study.title}</h2>
+              <p className="stop-card-summary">{study.summary}</p>
+              <button type="button" onClick={() => startRide(study.slug)}>
+                Get off here →
+              </button>
+            </article>
+          )
+        })}
     </header>
   )
 }

@@ -10,6 +10,7 @@ import {
 } from 'react-router'
 import TransitMap from './components/TransitMap'
 import CaseStudyPage from './pages/CaseStudyPage'
+import HomePage from './pages/HomePage'
 import { HOME, caseStudies, findCaseStudy } from './stations'
 
 function stopFromPath(pathname: string) {
@@ -59,7 +60,7 @@ export default function App() {
       {/* `custom` reaches the page that's leaving, so it knows which way to go. */}
       <AnimatePresence mode="wait" custom={direction}>
         <Routes location={location} key={location.pathname}>
-          <Route path="/" element={null} />
+          <Route path="/" element={<HomePage />} />
           <Route path="/stations/:slug" element={<Station direction={direction} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

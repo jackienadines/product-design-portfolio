@@ -20,23 +20,72 @@ h1, h2, p { margin: 0; }
 /* ---------- Map ---------- */
 
 /* Fixed at the top: fills the screen on the homepage, shrinks to a strip on
-   case studies. Its height is set by TransitMap as it morphs. */
+   case studies. TransitMap sets its height as it morphs, and on the homepage
+   moves it up once the page scrolls past the end of the line. */
 .map-frame {
   position: fixed;
   inset: 0 0 auto 0;
   z-index: 10;
-  display: grid;
-  place-items: center;
-  padding: 0 24px;
+  overflow: hidden;
   background: var(--paper);
   border-bottom: 1px solid transparent;
 }
 
+/* Its viewBox is the camera: TransitMap moves it to scroll the map. */
 .transit-map {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-width: 1100px;
-  height: auto;
-  overflow: visible;
+  height: 100%;
+  display: block;
+}
+
+/* Hero: same column as the strip, with Home just under its left edge.
+   Type modelled on jackiestrawbridge.com: a light greeting with a larger,
+   heavier tagline under it. */
+.hero-intro {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: 1.5rem;
+}
+.hero-greeting {
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 1.4;
+}
+.hero-tagline {
+  text-wrap: balance;
+  margin-top: 0.25rem;
+  font-size: clamp(30px, 4.5vw, 40px);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.stop-card { position: absolute; } /* TransitMap sets its width and place */
+.stop-card-station {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--line-color);
+}
+.stop-card h2 { font-size: 1.6rem; line-height: 1.15; margin-top: 0.25rem; }
+.stop-card-summary { margin-top: 0.5rem; color: var(--muted); }
+.stop-card button {
+  margin-top: 1rem;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--paper);
+  background: var(--line-color);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
 }
 
 .track {
@@ -73,6 +122,16 @@ h1, h2, p { margin: 0; }
   stroke: var(--paper);
   pointer-events: none;
 }
+
+/* ---------- Homepage, under the line ---------- */
+
+.home-section {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 6rem 24px 8rem;
+}
+.home-section h2 { font-size: 1.75rem; margin-bottom: 0.75rem; }
+.home-section p { max-width: 40rem; color: var(--muted); }
 
 /* ---------- Case study ---------- */
 

@@ -1,32 +1,17 @@
 // The line has two layouts:
-//  - map:   the full-screen transit map on the homepage
+//  - map:   on the homepage, dropping from the hero and running off the right
+//           edge of the screen. Scrolling rides the train along it.
 //  - strip: a straight line docked at the top of a case study, like the stop
 //           diagram above a train's doors
 // The map morphs between them, so both layouts share the same list of points.
+// Both are laid out in real pixels, so text and dots stay the same size on any
+// screen.
 //
-// To add a stop: add a point with a `stop` here and a matching case study below.
+// To add a stop: add a case study below. The map gives it a station.
 
 export type Point = { x: number; y: number }
-type LinePoint = Point & { stop?: string }
-
-export const MAP_VIEW = { width: 1000, height: 600 }
-// The strip is laid out in real pixels: its width is the space available on
-// screen, so its text and dots stay the same size on any screen.
-export const STRIP_HEIGHT = 60 // keep in step with --strip-height in index.css
-const STRIP_Y = 20
-const STRIP_MARGIN = 60
 
 export const HOME = 'home'
-
-const line: LinePoint[] = [
-  { x: 120, y: 460, stop: HOME },
-  { x: 260, y: 460 },
-  { x: 380, y: 340 },
-  { x: 520, y: 340, stop: 'case-study-one' },
-  { x: 620, y: 340 },
-  { x: 740, y: 220 },
-  { x: 880, y: 220, stop: 'case-study-two' },
-]
 
 export type CaseStudy = {
   slug: string
@@ -51,6 +36,20 @@ export const caseStudies: CaseStudy[] = [
     summary: 'A placeholder for your second case study.',
     color: '#2e86ab',
   },
+  {
+    slug: 'case-study-three',
+    station: 'Third Junction',
+    title: 'Case study three',
+    summary: 'A placeholder for your third case study.',
+    color: '#3f9b5a',
+  },
+  {
+    slug: 'case-study-four',
+    station: 'Fourth Crossing',
+    title: 'Case study four',
+    summary: 'A placeholder for your fourth case study.',
+    color: '#e0a526',
+  },
 ]
 
 export const findCaseStudy = (slug?: string) =>
@@ -63,10 +62,79 @@ export const stations: Station[] = [
   ...caseStudies.map((c) => ({ stop: c.slug, label: c.station, color: c.color })),
 ]
 
-// ---------- Geometry ----------
+/** A station's place on the line: 0 is Home, 1 the first case study, and so on. */
+export const stopNumber = (stop: string) => stations.findIndex((s) => s.stop === stop)
 
-const stopIndexes = line.flatMap((p, i) => (p.stop ? [i] : []))
-const stopIndex = (stop: string) => line.findIndex((p) => p.stop === stop)
+// ---------- Layout ----------
+
+export const MAX_WIDTH = 1100
+export const SIDE_PADDING = 24
+export const STRIP_HEIGHT = 60 // keep in step with --strip-height in index.css
+const STRIP_Y = 20
+const STRIP_MARGIN = 60
+// The corner where the line turns from dropping to running east.
+const BEND = 80
+
+// The map's points: Home, the two ends of the bend, then one per case study.
+// Which of them are stations:
+const FIRST_STATION_POINT = 3
+const STATION_POINTS = [
+  0,
+  ...caseStudies.map((_, i) => FIRST_STATION_POINT + i),
+]
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+export const clamp = (x: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, x))
+
+export type MapLayout = {
+  /** The map's points, in pixels from the top left of the screen before scrolling. */
+  points: Point[]
+  /** The content column the hero and the strip share. */
+  column: { left: number; width: number }
+  heroHeight: number
+  /** How far apart the stations are along the track. */
+  gap: number
+  /** Where the train sits on screen while the map scrolls past it. */
+  rider: Point
+  /** How far the map can scroll before it stops and the train rides on alone. */
+  maxCamera: Point
+  /** From Home to the end of the line: how far the page scrolls to ride it. */
+  length: number
+}
+
+export function mapLayout(viewportWidth: number, viewportHeight: number): MapLayout {
+  const width = Math.min(MAX_WIDTH, viewportWidth - SIDE_PADDING * 2)
+  const column = { left: (viewportWidth - width) / 2, width }
+  const heroHeight = clamp(viewportHeight * 0.34, 220, 340)
+  // Home sits just under the hero, at its left edge. The line drops as far as
+  // Home is from the top of the screen, so by the time the train reaches the
+  // track the hero has scrolled away and the track runs where Home was.
+  const x = column.left + 20
+  const homeY = heroHeight + 40
+  const trackY = homeY * 2
+  const gap = clamp(viewportWidth * 0.55, 420, 720)
+  const points: Point[] = [
+    { x, y: homeY },
+    { x, y: trackY - BEND },
+    { x: x + BEND, y: trackY },
+    ...caseStudies.map((_, i) => ({ x: x + BEND + gap * (i + 0.75), y: trackY })),
+  ]
+  const last = points[points.length - 1]
+  return {
+    points,
+    column,
+    heroHeight,
+    gap,
+    rider: points[0],
+    // The map stops once the last station is a little past the middle of the
+    // screen: there is nothing beyond it to scroll to.
+    maxCamera: { x: Math.max(0, last.x - viewportWidth * 0.6), y: trackY - homeY },
+    length: measure(points).distanceAt[points.length - 1],
+  }
+}
+
+// ---------- Geometry ----------
 
 function measure(points: Point[]) {
   const segments = points
@@ -78,49 +146,60 @@ function measure(points: Point[]) {
   return { segments, distanceAt }
 }
 
-const mapPoints: Point[] = line.map(({ x, y }) => ({ x, y }))
-
 // In the strip, stops are evenly spaced and the corners between them are laid
-// flat in proportion to how far along that stretch of track they were.
-const mapMeasure = measure(mapPoints)
-const stripPoints = (width: number): Point[] =>
-  line.map((_, i) => {
-    const spacing = (width - STRIP_MARGIN * 2) / (stopIndexes.length - 1)
-    const nextStop = stopIndexes.findIndex((s) => s >= i)
-    if (stopIndexes[nextStop] === i) {
+// flat in proportion to how far along that stretch of track they were. Its
+// points are measured from the left of the content column.
+function stripPoints(map: Point[], width: number): Point[] {
+  const d = measure(map).distanceAt
+  const spacing = (width - STRIP_MARGIN * 2) / (STATION_POINTS.length - 1)
+  return map.map((_, i) => {
+    const nextStop = STATION_POINTS.findIndex((s) => s >= i)
+    if (STATION_POINTS[nextStop] === i) {
       return { x: STRIP_MARGIN + nextStop * spacing, y: STRIP_Y }
     }
-    const a = stopIndexes[nextStop - 1]
-    const b = stopIndexes[nextStop]
-    const d = mapMeasure.distanceAt
+    const a = STATION_POINTS[nextStop - 1]
+    const b = STATION_POINTS[nextStop]
     const t = (d[i] - d[a]) / (d[b] - d[a])
     return { x: STRIP_MARGIN + (nextStop - 1 + t) * spacing, y: STRIP_Y }
   })
-
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+}
 
 /** The line's points partway between map (t = 0) and strip (t = 1). */
-export function pointsAt(t: number, stripWidth: number): Point[] {
-  const strip = stripPoints(stripWidth)
-  return mapPoints.map((p, i) => ({
-    x: lerp(p.x, strip[i].x, t),
+export function pointsAt(t: number, layout: MapLayout): Point[] {
+  const strip = stripPoints(layout.points, layout.column.width)
+  return layout.points.map((p, i) => ({
+    x: lerp(p.x, strip[i].x + layout.column.left, t),
     y: lerp(p.y, strip[i].y, t),
   }))
 }
 
-export const viewAt = (t: number, stripWidth: number) => ({
-  width: lerp(MAP_VIEW.width, stripWidth, t),
-  height: lerp(MAP_VIEW.height, STRIP_HEIGHT, t),
-})
-
 export const pathFor = (points: Point[]) =>
   points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
 
-export const stopDistance = (points: Point[], stop: string) =>
-  measure(points).distanceAt[stopIndex(stop)]
-
 export const stopPoint = (points: Point[], stop: string) =>
-  points[stopIndex(stop)]
+  points[STATION_POINTS[stopNumber(stop)]]
+
+// Positions along the line are counted in stops (1.5 is halfway from the first
+// case study to the second), not in distance: that way the train stays on the
+// track while the line morphs underneath it.
+
+export function distanceAtStop(points: Point[], s: number) {
+  const d = measure(points).distanceAt
+  const i = clamp(Math.floor(s), 0, STATION_POINTS.length - 2)
+  return lerp(d[STATION_POINTS[i]], d[STATION_POINTS[i + 1]], s - i)
+}
+
+export function stopAtDistance(points: Point[], distance: number) {
+  const d = measure(points).distanceAt
+  for (let i = 0; i < STATION_POINTS.length - 1; i++) {
+    const a = d[STATION_POINTS[i]]
+    const b = d[STATION_POINTS[i + 1]]
+    if (distance <= b || i === STATION_POINTS.length - 2) {
+      return i + clamp((distance - a) / (b - a), 0, 1)
+    }
+  }
+  return 0
+}
 
 export function pointAtDistance(points: Point[], d: number): Point {
   const { segments, distanceAt } = measure(points)
@@ -128,7 +207,7 @@ export function pointAtDistance(points: Point[], d: number): Point {
     if (d <= distanceAt[i] || i === points.length - 1) {
       const a = points[i - 1]
       const b = points[i]
-      const t = Math.min(1, Math.max(0, (d - distanceAt[i - 1]) / segments[i - 1]))
+      const t = clamp((d - distanceAt[i - 1]) / segments[i - 1], 0, 1)
       return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) }
     }
   }
