@@ -21,6 +21,7 @@ import {
   stopPoint,
 } from '../stations'
 import { homeScroll, useViewport } from '../viewport'
+import SplitFlap from './SplitFlap'
 
 gsap.registerPlugin(useGSAP, DrawSVGPlugin)
 
@@ -34,6 +35,10 @@ const FILL_FROM = 0.6
 // Below this much room per stop, the strip labels only the stop you're at.
 const STRIP_LABEL_ROOM = 120
 const CARD_WIDTH = 360
+// Kept outside the component so the board gets the same array every render.
+const HOP_ON = ['Hop on ↓']
+// A beat after the page loads before the board appears and turns.
+const HOP_ON_DELAY = 0.8
 
 /** 0 at `from`, 1 at `to`, eased in between. */
 function smoothstep(from: number, to: number, t: number) {
@@ -335,7 +340,9 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
             <br />
             with information.
           </p>
-          <p className="hero-hop">Hop on to see my recent work</p>
+          <p className="hero-hop">
+            <SplitFlap lines={HOP_ON} label="Hop on" delay={HOP_ON_DELAY} />
+          </p>
         </div>
       )}
 

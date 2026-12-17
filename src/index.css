@@ -49,7 +49,7 @@ h1, h2, p { margin: 0; }
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding-bottom: 1.5rem;
+  padding-bottom: 0.25rem;
 }
 .hero-greeting {
   font-size: clamp(22px, 3vw, 30px);
@@ -66,11 +66,93 @@ h1, h2, p { margin: 0; }
   line-height: 1.1;
 }
 
-.hero-hop {
-  margin-top: 3rem;
-  font-weight: 500;
-  color: var(--muted);
+/* ---------- Split-flap board ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
+
+.flap-board {
+  --tile: clamp(16px, 2.7vw, 30px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.flap-row {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(var(--tile) * 0.45);
+  row-gap: 4px;
+}
+.flap-word { display: flex; gap: 2px; }
+
+.flap {
+  position: relative;
+  width: var(--tile);
+  height: calc(var(--tile) * 1.45);
+  perspective: calc(var(--tile) * 10);
+  font-size: var(--tile);
+  font-weight: 600;
+  color: var(--ink);
+  border-radius: 3px;
+  /* Light tiles on a light page: a hairline edge and a soft shadow lift
+     them off it. */
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 3px 8px rgb(0 0 0 / 0.06);
+}
+.flap-half {
+  position: absolute;
+  inset-inline: 0;
+  height: 50%;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+.flap-top {
+  top: 0;
+  border-radius: 3px 3px 0 0;
+  background: #ffffff;
+  transform-origin: bottom center;
+}
+.flap-bottom {
+  bottom: 0;
+  border-radius: 0 0 3px 3px;
+  background: #ffffff;
+  transform-origin: top center;
+}
+/* Each half holds the whole letter and shows its own half of it. */
+.flap-half > span {
+  position: absolute;
+  inset-inline: 0;
+  height: 200%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.flap-top > span { top: 0; }
+.flap-bottom > span { bottom: 0; }
+.flap-leaf { visibility: hidden; z-index: 1; }
+/* The split between the two halves. */
+.flap::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: calc(50% - 0.5px);
+  height: 1px;
+  background: rgb(0 0 0 / 0.14);
+  z-index: 2;
+}
+
+.hero-hop { margin-top: 3rem; }
+/* Letters the size of the greeting's. */
+.hero-hop .flap-board { --tile: clamp(22px, 3vw, 30px); }
 
 .stop-card { position: absolute; } /* TransitMap sets its width and place */
 .stop-card-station {
