@@ -3,19 +3,22 @@ import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { useReducedMotion } from 'motion/react'
 
-// Text shown as a split-flap departures board. When it appears, every tile
-// starts blank and flips forward through its drum until it reaches its letter,
-// the way a board turns over to show a new train.
+// Text shown as a split-flap departures board. When it appears, each tile
+// unfolds blank from the board, top half then bottom half, and then flips
+// forward through its drum until it reaches its letter, the way a board turns
+// over to show a new train.
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
 // The characters on each tile's drum, in the order they come round. A tile only
 // turns forward, so it reaches a letter by passing every one before it: later
 // letters take longer to settle.
-const DRUM = " ABCDEFGHIJKLMNOPQRSTUVWXYZ.,'-&0123456789↓"
+// The arrow comes straight after the alphabet, so it lands soon after the
+// letters rather than after a long run through the digits.
+const DRUM = " ABCDEFGHIJKLMNOPQRSTUVWXYZ↓.,'-&0123456789"
 const FLIP = 0.06 // seconds per flap
-const FADE_IN = 0.3 // the blank tiles appearing
-const START = 0.2 // after the tiles appear, before they start to turn
+const UNFOLD = 0.3 // a blank tile swinging down into place
+const START = 0.15 // after a tile is in place, before it starts to turn
 const JITTER = 0.15 // tiles don't all start in the same instant
 // Shading, as brightness: a flap darkens as it tips away from the light, and
 // its back, which comes round as it lands, starts out darker than its front.
@@ -40,8 +43,6 @@ function SplitFlap({ lines, label, delay = 0 }: Props) {
     () => {
       // Without motion the tiles simply show their letters, as rendered.
       if (reduceMotion) return
-      // The blank board fades in, then starts to turn.
-      gsap.from('.flap-board', { opacity: 0, duration: FADE_IN, delay, clearProps: 'opacity' })
       root.current!.querySelectorAll<HTMLElement>('.flap').forEach((tile) => {
         const target = tile.dataset.char!
         const steps = Math.max(0, DRUM.indexOf(target))
@@ -90,15 +91,55 @@ function SplitFlap({ lines, label, delay = 0 }: Props) {
           }
         }
 
-        const state = { p: 0 }
-        render(0)
-        gsap.to(state, {
-          p: steps,
-          duration: steps * FLIP,
-          ease: 'none',
-          delay: delay + FADE_IN + START + Math.random() * JITTER,
-          onUpdate: () => render(state.p),
-        })
+        // Before it turns, the tile unfolds: its blank top half swings down
+        // from the top edge, then its bottom half swings down from the middle.
+        // Until then there's nothing there.
+        const unfold = (u: number) => {
+          // The shadow and split line come with the top half, once it's down.
+          tile.classList.toggle('flap--folded', u < 0.5)
+          show(top, ' ')
+          show(bottom, ' ')
+          leafTop.style.visibility = 'hidden'
+          leafBottom.style.visibility = 'hidden'
+          const fall = Math.min(1, u / 0.5) ** 2
+          const land = 1 - (1 - Math.max(0, (u - 0.5) / 0.5)) ** 2
+          top.style.visibility = u > 0 ? 'visible' : 'hidden'
+          top.style.transformOrigin = 'top center'
+          top.style.transform = `rotateX(${90 * (1 - fall)}deg)`
+          top.style.filter = `brightness(${lerp(TIPPED, 1, fall)})`
+          bottom.style.visibility = u > 0.5 ? 'visible' : 'hidden'
+          bottom.style.transform = `rotateX(${90 * (1 - land)}deg)`
+          bottom.style.filter = `brightness(${lerp(BACK, 1, land)})`
+          if (u >= 1) {
+            for (const half of [top, bottom]) {
+              half.style.transform = ''
+              half.style.transformOrigin = ''
+              half.style.filter = ''
+            }
+          }
+        }
+
+        const turning = { u: 0, p: 0 }
+        unfold(0)
+        gsap
+          .timeline({ delay: delay + Math.random() * JITTER })
+          .to(turning, {
+            u: 1,
+            duration: UNFOLD,
+            ease: 'none',
+            onUpdate: () => unfold(turning.u),
+          })
+          .to(
+            turning,
+            {
+              p: steps,
+              duration: steps * FLIP,
+              ease: 'none',
+              onStart: () => render(0),
+              onUpdate: () => render(turning.p),
+            },
+            `+=${START}`,
+          )
       })
     },
     { scope: root, dependencies: [reduceMotion] },

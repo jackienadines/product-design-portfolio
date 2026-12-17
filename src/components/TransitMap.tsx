@@ -3,6 +3,7 @@ import { useReducedMotion } from 'motion/react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
+import { ScrollToPlugin } from 'gsap/ScrollToPlugin'
 import {
   HOME,
   SIDE_PADDING,
@@ -23,7 +24,7 @@ import {
 import { homeScroll, useViewport } from '../viewport'
 import SplitFlap from './SplitFlap'
 
-gsap.registerPlugin(useGSAP, DrawSVGPlugin)
+gsap.registerPlugin(useGSAP, DrawSVGPlugin, ScrollToPlugin)
 
 // Label crossfade timing, as fractions of the morph, and how far labels drift.
 const LABELS_OUT_BY = 0.55
@@ -37,8 +38,6 @@ const STRIP_LABEL_ROOM = 120
 const CARD_WIDTH = 360
 // Kept outside the component so the board gets the same array every render.
 const HOP_ON = ['Hop on ↓']
-// A beat after the page loads before the board appears and turns.
-const HOP_ON_DELAY = 0.8
 
 /** 0 at `from`, 1 at `to`, eased in between. */
 function smoothstep(from: number, to: number, t: number) {
@@ -159,6 +158,26 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
       ? stopNumber(trainAt)
       : scrolledStop
 
+  // On the homepage, clicking a station scrolls the train there; clicking
+  // the one it's already at sends it on to the next. Getting off is the
+  // card's job.
+  const atStop = (n: number) => Math.abs(scrolledStop - n) < 0.02
+  const scrollToStation = contextSafe((stop: string) => {
+    const n = stopNumber(stop)
+    const target = atStop(n) ? n + 1 : n
+    if (target >= stations.length) return
+    const y = distanceAtStop(layout.points, target)
+    gsap.to(window, {
+      scrollTo: y,
+      // Longer trips take longer, but never drag.
+      duration: reduceMotion ? 0 : 0.6 + Math.min(1.2, Math.abs(y - scrollY) / 1500),
+      ease: 'power2.inOut',
+      // Hand control back the moment the reader scrolls themselves.
+      autoKill: true,
+      overwrite: true,
+    })
+  })
+
   const startRide = contextSafe((stop: string) => {
     if (ride !== null || stop === trainAt) return
     const fromStop = trainStop
@@ -236,20 +255,24 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
 
         {stations.map((station) => {
           const p = stopPoint(points, station.stop)
-          // The stop the train is at can't be ridden to: it gets no hover and
-          // is marked disabled for screen readers.
           const here = station.stop === trainAt
           const current = docked && here
-          const go = () => startRide(station.stop)
+          // A station that would go nowhere gets no hover and is marked
+          // disabled for screen readers: on the strip, the stop you're at; on
+          // the map, the end of the line once the train is there.
+          const last = stopNumber(station.stop) === stations.length - 1
+          const disabled = docked ? here : last && atStop(stations.length - 1)
+          const go = () =>
+            docked ? startRide(station.stop) : scrollToStation(station.stop)
           return (
             <g
               key={station.stop}
               className="station"
-              role="link"
+              role={docked ? 'link' : 'button'}
               tabIndex={0}
               aria-label={station.label}
               aria-current={current ? 'page' : undefined}
-              aria-disabled={here || undefined}
+              aria-disabled={disabled || undefined}
               onClick={go}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -341,7 +364,7 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
             with information.
           </p>
           <p className="hero-hop">
-            <SplitFlap lines={HOP_ON} label="Hop on" delay={HOP_ON_DELAY} />
+            <SplitFlap lines={HOP_ON} label="Hop on" />
           </p>
         </div>
       )}

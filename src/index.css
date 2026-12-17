@@ -139,6 +139,10 @@ h1, h2, p { margin: 0; }
 .flap-top > span { top: 0; }
 .flap-bottom > span { bottom: 0; }
 .flap-leaf { visibility: hidden; z-index: 1; }
+/* Not yet unfolded: no shadow or split line either. */
+.flap { transition: box-shadow 0.2s ease-out; }
+.flap--folded { box-shadow: none; }
+.flap--folded::after { visibility: hidden; }
 /* The split between the two halves. */
 .flap::after {
   content: '';
