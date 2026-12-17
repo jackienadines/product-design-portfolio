@@ -70,6 +70,8 @@ export const stopNumber = (stop: string) => stations.findIndex((s) => s.stop ===
 export const MAX_WIDTH = 1100
 export const SIDE_PADDING = 24
 export const STRIP_HEIGHT = 60 // keep in step with --strip-height in index.css
+// The site nav, fixed over the top of every page: the map and strip sit below it.
+export const NAV_HEIGHT = 56 // keep in step with --nav-height in index.css
 const STRIP_Y = 20
 const STRIP_MARGIN = 60
 // The corner where the line turns from dropping to running east.
@@ -103,10 +105,19 @@ export type MapLayout = {
   length: number
 }
 
-export function mapLayout(viewportWidth: number, viewportHeight: number): MapLayout {
+// Space between the nav and the hero, and between the hero and Home's dot.
+const HERO_TOP = 40
+const HERO_BOTTOM = 4
+
+/**
+ * Lays out the map for a screen this wide. `heroContent` is the height of the
+ * hero's text as rendered: the hero is that plus a little room above, and Home
+ * sits just below it.
+ */
+export function mapLayout(viewportWidth: number, heroContent: number): MapLayout {
   const width = Math.min(MAX_WIDTH, viewportWidth - SIDE_PADDING * 2)
   const column = { left: (viewportWidth - width) / 2, width }
-  const heroHeight = clamp(viewportHeight * 0.42, 300, 420)
+  const heroHeight = HERO_TOP + heroContent + HERO_BOTTOM
   // Home sits just under the hero, at its left edge. The line drops as far as
   // Home is from the top of the screen, so by the time the train reaches the
   // track the hero has scrolled away and the track runs where Home was.

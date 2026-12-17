@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 // The homepage's scroll position, shared between the page (which owns the
 // scroll) and the map (which rides the train along with it). It stops
@@ -21,6 +21,27 @@ export const homeScroll = {
     }
   },
 }
+
+// The height of the hero's text as rendered, measured by TransitMap. The
+// map's layout hangs from it, so the page and the map both need it.
+let heroContent = 240
+const heroListeners = new Set<() => void>()
+export const heroSize = {
+  get: () => heroContent,
+  set(next: number) {
+    if (next === heroContent) return
+    heroContent = next
+    heroListeners.forEach((l) => l())
+  },
+  subscribe(listener: () => void) {
+    heroListeners.add(listener)
+    return () => {
+      heroListeners.delete(listener)
+    }
+  },
+}
+export const useHeroSize = () =>
+  useSyncExternalStore(heroSize.subscribe, heroSize.get)
 
 // The width leaves out the scrollbar, so the map's pixels match the screen's.
 const read = () => ({

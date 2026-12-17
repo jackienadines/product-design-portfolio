@@ -4,6 +4,7 @@
   --track: #16141a;
   --muted: #6b6375;
   --strip-height: 60px; /* keep in step with STRIP_HEIGHT in stations.ts */
+  --nav-height: 56px; /* keep in step with NAV_HEIGHT in stations.ts */
   font: 18px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -17,6 +18,46 @@ html, body { overflow-x: clip; }
 body { margin: 0; }
 h1, h2, p { margin: 0; }
 
+/* ---------- Site nav ---------- */
+
+/* As on jackiestrawbridge.com: white, with a faint rule under it. */
+.site-nav {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 20;
+  height: var(--nav-height);
+  background: #fff;
+  border-bottom: 1px solid rgb(0 0 0 / 0.08);
+}
+.site-nav-inner {
+  max-width: 1100px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 24px;
+  box-sizing: content-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.site-nav-home { display: block; border-radius: 4px; }
+.site-nav-home img { display: block; width: 60px; height: auto; }
+.site-nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 20px;
+}
+.site-nav a { color: #666; text-decoration: none; }
+.site-nav ul a {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.2px;
+  line-height: 2;
+}
+.site-nav ul a:hover { color: var(--ink); }
+.site-nav a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+
 /* ---------- Map ---------- */
 
 /* Fixed at the top: fills the screen on the homepage, shrinks to a strip on
@@ -24,7 +65,7 @@ h1, h2, p { margin: 0; }
    moves it up once the page scrolls past the end of the line. */
 .map-frame {
   position: fixed;
-  inset: 0 0 auto 0;
+  inset: var(--nav-height) 0 auto 0;
   z-index: 10;
   overflow: hidden;
   background: var(--paper);
@@ -49,7 +90,6 @@ h1, h2, p { margin: 0; }
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding-bottom: 0.25rem;
 }
 .hero-greeting {
   font-size: clamp(22px, 3vw, 30px);
@@ -221,13 +261,18 @@ h1, h2, p { margin: 0; }
   max-width: 1100px;
   margin: 0 auto;
   padding: 6rem 24px 8rem;
+  /* Padding outside the 1100px, so it lines up with the nav and the hero. */
+  box-sizing: content-box;
 }
+/* The last section is at least a screen tall, so the nav can scroll any
+   section up to the top. */
+.home-section:last-child { min-height: calc(100vh - var(--nav-height)); }
 .home-section h2 { font-size: 1.75rem; margin-bottom: 0.75rem; }
 .home-section p { max-width: 40rem; color: var(--muted); }
 
 /* ---------- Case study ---------- */
 
-.case-study { padding: var(--strip-height) 0 8rem; }
+.case-study { padding: calc(var(--nav-height) + var(--strip-height)) 0 8rem; }
 
 .case-study-header {
   max-width: 760px;

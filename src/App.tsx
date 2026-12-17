@@ -8,6 +8,7 @@ import {
   useNavigate,
   useParams,
 } from 'react-router'
+import SiteNav from './components/SiteNav'
 import TransitMap from './components/TransitMap'
 import CaseStudyPage from './pages/CaseStudyPage'
 import HomePage from './pages/HomePage'
@@ -49,6 +50,8 @@ export default function App() {
 
   return (
     <>
+      <SiteNav />
+
       {/* The map stays on screen everywhere: full size on the homepage,
           docked as a strip at the top of every case study. */}
       <TransitMap

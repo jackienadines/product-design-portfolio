@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useReducedMotion } from 'motion/react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
@@ -6,6 +6,7 @@ import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import { ScrollToPlugin } from 'gsap/ScrollToPlugin'
 import {
   HOME,
+  NAV_HEIGHT,
   SIDE_PADDING,
   STRIP_HEIGHT,
   caseStudies,
@@ -21,7 +22,7 @@ import {
   stopNumber,
   stopPoint,
 } from '../stations'
-import { homeScroll, useViewport } from '../viewport'
+import { heroSize, homeScroll, useHeroSize, useViewport } from '../viewport'
 import SplitFlap from './SplitFlap'
 
 gsap.registerPlugin(useGSAP, DrawSVGPlugin, ScrollToPlugin)
@@ -65,7 +66,9 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
   const root = useRef<SVGSVGElement>(null)
   const reduceMotion = useReducedMotion()
   const viewport = useViewport()
-  const layout = mapLayout(viewport.width, viewport.height)
+  // The map fills the screen below the nav.
+  const mapHeight = viewport.height - NAV_HEIGHT
+  const layout = mapLayout(viewport.width, useHeroSize())
   const scrollY = useSyncExternalStore(homeScroll.subscribe, homeScroll.get)
 
   // 0 = full map, 1 = docked strip. Tweened by GSAP, rendered by React.
@@ -73,6 +76,20 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
   const morphState = useRef({ t: morph })
   // The ride in progress, or null when the train isn't being ridden somewhere.
   const [ride, setRide] = useState<Ride | null>(null)
+
+  // The hero's text sets how tall the hero is: measure it whenever it changes
+  // size (a new width rewraps it), before it's painted.
+  const heroContent = useRef<HTMLDivElement>(null)
+  const heroShown = morph < 1
+  useLayoutEffect(() => {
+    const el = heroContent.current
+    if (!el) return
+    const measure = () => heroSize.set(el.offsetHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [heroShown])
 
   const points = pointsAt(morph, layout)
   // Sizes on the map (t = 0) and on the strip (t = 1).
@@ -105,7 +122,7 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
     x: lerp(mapCamera.x, 0, morph),
     y: lerp(mapCamera.y, 0, morph),
   }
-  const frameHeight = lerp(viewport.height, STRIP_HEIGHT, morph)
+  const frameHeight = lerp(mapHeight, STRIP_HEIGHT, morph)
   const stripLabelsFit =
     (layout.column.width - 120) / (stations.length - 1) >= STRIP_LABEL_ROOM
   const cardWidth = Math.min(CARD_WIDTH, viewport.width - SIDE_PADDING * 2)
@@ -355,17 +372,19 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
             opacity: 1 - mapLabelOut,
           }}
         >
-          <h1 className="hero-greeting">
-            I'm Jackie, a Berlin-based product designer.
-          </h1>
-          <p className="hero-tagline">
-            I create tools that connect people
-            <br />
-            with information.
-          </p>
-          <p className="hero-hop">
-            <SplitFlap lines={HOP_ON} label="Hop on" />
-          </p>
+          <div ref={heroContent}>
+            <h1 className="hero-greeting">
+              I'm Jackie, a Berlin-based product designer.
+            </h1>
+            <p className="hero-tagline">
+              I create tools that connect people
+              <br />
+              with information.
+            </p>
+            <p className="hero-hop">
+              <SplitFlap lines={HOP_ON} label="Hop on" />
+            </p>
+          </div>
         </div>
       )}
 
