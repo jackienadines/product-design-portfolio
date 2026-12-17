@@ -106,7 +106,7 @@ export type MapLayout = {
 export function mapLayout(viewportWidth: number, viewportHeight: number): MapLayout {
   const width = Math.min(MAX_WIDTH, viewportWidth - SIDE_PADDING * 2)
   const column = { left: (viewportWidth - width) / 2, width }
-  const heroHeight = clamp(viewportHeight * 0.34, 220, 340)
+  const heroHeight = clamp(viewportHeight * 0.42, 300, 420)
   // Home sits just under the hero, at its left edge. The line drops as far as
   // Home is from the top of the screen, so by the time the train reaches the
   // track the hero has scrolled away and the track runs where Home was.

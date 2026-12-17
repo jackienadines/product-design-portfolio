@@ -21,6 +21,7 @@ import {
   stopPoint,
 } from '../stations'
 import { homeScroll, useViewport } from '../viewport'
+import imAlso from '../assets/im-also.png'
 
 gsap.registerPlugin(useGSAP, DrawSVGPlugin)
 
@@ -34,6 +35,7 @@ const FILL_FROM = 0.6
 // Below this much room per stop, the strip labels only the stop you're at.
 const STRIP_LABEL_ROOM = 120
 const CARD_WIDTH = 360
+const ALSO = ['an urbanist', 'a crossword fanatic', 'a writer']
 
 /** 0 at `from`, 1 at `to`, eased in between. */
 function smoothstep(from: number, to: number, t: number) {
@@ -333,6 +335,14 @@ export default function TransitMap({ trainAt, docked, onArrive }: Props) {
           <p className="hero-tagline">
             I create tools that connect people with information.
           </p>
+          <div className="hero-also">
+            <img src={imAlso} alt="I'm also" width={107} height={43} />
+            <ul>
+              {ALSO.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
 
